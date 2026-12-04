@@ -5,7 +5,23 @@ connection per worker; credentials, migrations and connection factory are absent
 """
 import json
 
-from collection_contracts import Checkpoint, ConcurrentUpdate
+from collection_contracts import Checkpoint, ConcurrentUpdate, Permanent
+
+from collection_transforms import normalize_page
+
+
+def prepare_page_payloads(job, page, records):
+    """Recheck the persistence boundary before opening a database transaction.
+
+    Reject altered/mismatched normalized records. Serialize fresh allowlisted
+    values so caller-owned mappings cannot add fields after validation. Expensive
+    validation and JSON conversion happen before checkpoint locks are acquired.
+    """
+    expected = normalize_page(job.stage, page.rows)
+    if tuple(records) != expected:
+        raise Permanent('page_records_mismatch')
+    return [(job.project, job.snapshot, job.stage, record.key,
+             json.dumps(record.values, allow_nan=False)) for record in expected]
 
 
 class PostgresStore:
@@ -29,6 +45,9 @@ class PostgresStore:
         Locking plus revision checks rejects stale competing workers. The record
         primary key permits safe replay; it does not claim exactly-once fetching.
         """
+        if previous.complete:
+            raise Permanent('partition_already_complete')
+        payloads = prepare_page_payloads(job, page, records)
         with self.connection.transaction():
             with self.connection.cursor() as cursor:
                 cursor.execute(
@@ -48,8 +67,7 @@ class PostgresStore:
                     '(project, snapshot, stage, record_key, payload) VALUES (%s,%s,%s,%s,%s::jsonb) '
                     'ON CONFLICT (project, snapshot, stage, record_key) DO UPDATE '
                     'SET payload=EXCLUDED.payload',
-                    [(job.project, job.snapshot, job.stage, record.key,
-                      json.dumps(record.values, allow_nan=False)) for record in records],
+                    payloads,
                 )
                 cursor.execute(
                     'UPDATE collection_checkpoint SET next_cursor=%s, complete=%s, '
