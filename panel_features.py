@@ -26,13 +26,10 @@ def first_language_use(repositories: pd.DataFrame, language_columns: list[str]):
     columns hold nonnegative usage amounts. Observed first use is a learning proxy.
     """
     validate_feature_input(repositories, ["developer", "created_at"], language_columns)
-    data = repositories.copy()
-    data["created_at"] = utc_creation_times(data["created_at"])
-    if data[["developer", "created_at"] + language_columns].isna().any().any():
-        raise ValueError("Missing identity, time, or language measurement")
-    used = data[language_columns].gt(0)
-    used["developer"] = data["developer"]
-    used["created_at"] = data["created_at"]
+    creation_times = utc_creation_times(repositories["created_at"])
+    used = repositories[language_columns].gt(0)
+    used["developer"] = repositories["developer"]
+    used["created_at"] = creation_times
     history = used.groupby(["developer", "created_at"], sort=True, observed=True).max()
     cumulative = history.groupby(level="developer", observed=True).cumsum()
     first = history & cumulative.eq(1)
