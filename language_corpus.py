@@ -6,6 +6,21 @@ input contract, not the original language-selection rules or training corpus.
 from numbers import Integral
 
 
+def context_repository_counts(corpus: list[list[str]]) -> dict[str, int]:
+    """Count repositories where each language has at least one distinct peer.
+
+    Use the prepared corpus. A language seen only in single-language
+    repositories has no positive skip-gram pairs, even if it is frequent.
+    """
+    counts = {}
+    for languages in corpus:
+        distinct = dict.fromkeys(languages)
+        has_context = int(len(distinct) > 1)
+        for name in distinct:
+            counts[name] = counts.get(name, 0) + has_context
+    return counts
+
+
 def prepare_language_corpus(repository_languages: list[list[str]], groups: int):
     """Deduplicate each repository's languages; preserve repeated repositories.
 
