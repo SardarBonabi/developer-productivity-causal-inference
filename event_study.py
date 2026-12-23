@@ -9,17 +9,20 @@ from panel_support import weekly_support
 
 
 def event_study_design(
-    panel: pd.DataFrame, specification: PoissonDiD
+    panel: pd.DataFrame, specification: PoissonDiD, *, weight_column: str | None = None
 ) -> tuple[pd.DataFrame, PoissonDiD]:
     """Replace the two pooled access terms with Italy-by-week indicators.
 
     Run on the matched rows for a single outcome and segment of interest.
     Week -1 is the reference. The returned contract keeps the original
     controls, fixed effects and clustering for a separate PPML backend.
+    Supply weight_column to require positive matching weight in both arms
+    every week. Rows and weights are retained. Pass the same weights to the
+    estimator separately.
     """
-    support = weekly_support(panel)
+    support = weekly_support(panel, weight_column=weight_column)
     if support.empty or not support["both_arms"].all():
-        raise ValueError("Inspect weekly_support for missing comparison or treated rows")
+        raise ValueError("Inspect weekly_support for weeks without support in both arms")
     rows = access_design(panel).drop(columns=["italy_x_ban", "italy_x_restoration"])
     italy = rows["country"].eq("Italy")
     terms = {}
