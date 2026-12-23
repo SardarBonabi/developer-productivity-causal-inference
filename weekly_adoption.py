@@ -26,8 +26,14 @@ def weekly_adoption(
     uses = first_language_use(repositories, language_columns)
     starts = study_calendar()["week"]
     week = pd.Timedelta(weeks=1)
-    elapsed = uses["created_at"] - starts.iloc[0]
-    uses["week"] = starts.iloc[0] + (elapsed // week) * week
+    start = starts.iloc[0]
+    end = starts.iloc[-1] + week
+    # Bin only study timestamps. Very old history can establish first use
+    # even when subtracting its date from the study start would overflow.
+    in_study = uses["created_at"].ge(start) & uses["created_at"].lt(end)
+    uses = uses.loc[in_study].copy()
+    elapsed = uses["created_at"] - start
+    uses["week"] = start + elapsed.dt.floor("7D")
     counts = uses.groupby(keys, observed=True)["new_languages"].sum()
     index = pd.MultiIndex.from_frame(covered)
     return counts.reindex(index, fill_value=0).reset_index()
