@@ -11,6 +11,7 @@ from collection_contracts import Record
 from collection_transforms import ACTIVITIES, normalize_page
 from panel_features import weekly_activity
 from study_calendar import developer_weeks
+from weekly_adoption import weekly_adoption
 
 
 def weekly_activity_from_records(records: Iterable[Record]) -> pd.DataFrame:
@@ -35,3 +36,26 @@ def weekly_activity_from_records(records: Iterable[Record]) -> pd.DataFrame:
     answered = panel.pop("discussions_answered")
     panel["discussions"] = started + answered
     return weekly_activity(panel)
+
+
+def weekly_outcomes(
+    records: Iterable[Record], repositories: pd.DataFrame,
+    language_columns: list[str], coverage: pd.DataFrame,
+) -> pd.DataFrame:
+    """Combine the two observation histories without imputing missing weeks.
+
+    Activity records and verified language histories can cover different
+    developer-weeks. Retain both sets of keys and mark each source explicitly.
+    Select the relevant observed rows before fitting an outcome-specific model.
+    """
+    activity = weekly_activity_from_records(records)
+    adoption = weekly_adoption(repositories, language_columns, coverage)
+    panel = activity.merge(
+        adoption, on=["developer", "week"], how="outer",
+        validate="one_to_one", indicator=True,
+    )
+    source = panel.pop("_merge")
+    panel["activity_observed"] = source.ne("right_only")
+    panel["history_complete"] = source.ne("left_only")
+    panel["new_languages"] = panel["new_languages"].astype("Int64")
+    return panel
