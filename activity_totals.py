@@ -8,8 +8,11 @@ def checked_weekly_totals(activity, keys, columns):
     Float arithmetic avoids fixed-width integer wraparound. Counts above 2**53
     may be approximate. Missing/negative source counts must be rejected upstream.
     """
-    numeric = activity.copy()
-    numeric[columns] = numeric[columns].astype("float64")
+    # Keep only the grouping keys and measures. Wide repository metadata
+    # should never be copied into the aggregation or interpreted as counts.
+    numeric = activity.loc[:, [*keys, *columns]].astype(
+        {column: "float64" for column in columns}
+    )
     with np.errstate(over="ignore", invalid="ignore"):
         totals = numeric.groupby(keys, observed=True)[columns].sum()
     ensure_finite_totals(totals)
