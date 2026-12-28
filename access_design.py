@@ -1,6 +1,8 @@
 """Representative access design. Research under review, full code and data proprietary."""
 import pandas as pd
+from pandas.api.types import is_bool_dtype
 
+from feature_validation import validate_feature_input
 from study_calendar import developer_weeks, study_calendar
 
 
@@ -36,3 +38,30 @@ def access_design(panel: pd.DataFrame) -> pd.DataFrame:
         italy_x_ban=(italy & rows["phase"].eq("suspended")).astype("int8"),
         italy_x_restoration=(italy & rows["phase"].eq("restored")).astype("int8"),
     )
+
+
+def observed_weeks(panel: pd.DataFrame, outcome: str) -> pd.DataFrame:
+    """Select the matched rows that can support one weekly count outcome.
+
+    A combined panel can include developers observed by only one source.
+    A zero is an observation. An uncovered count must remain missing.
+    For a preselected panel without flags, require complete outcome values.
+    """
+    rows = matched_weeks(panel)
+    coverage = {
+        "code_development": "activity_observed",
+        "knowledge_sharing": "activity_observed",
+        "new_languages": "history_complete",
+    }
+    if outcome not in rows:
+        raise ValueError("Missing the selected outcome column")
+    flag = coverage.get(outcome)
+    if flag is not None and flag in rows:
+        observed = rows[flag]
+        if not is_bool_dtype(observed) or observed.isna().any():
+            raise ValueError("Outcome coverage must use observed Boolean flags")
+        if observed.ne(rows[outcome].notna()).any():
+            raise ValueError("Outcome availability disagrees with its coverage flag")
+        rows = rows.loc[observed]
+    validate_feature_input(rows, ["developer", "week", "country"], [outcome])
+    return rows

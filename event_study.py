@@ -3,7 +3,7 @@ from dataclasses import replace
 
 import pandas as pd
 
-from access_design import access_design
+from access_design import access_design, observed_weeks
 from causal_design import PoissonDiD
 from panel_support import weekly_support
 
@@ -13,13 +13,15 @@ def event_study_design(
 ) -> tuple[pd.DataFrame, PoissonDiD]:
     """Replace the two pooled access terms with Italy-by-week indicators.
 
-    Run on the matched rows for a single outcome and segment of interest.
+    Supply a matched panel for one segment. With weekly_outcomes coverage
+    flags, only weeks observed for this outcome contribute to arm support
+    and the design. Inspect weekly_support on observed_weeks for details.
     Week -1 is the reference. The returned contract keeps the original
     controls, fixed effects and clustering for a separate PPML backend.
     Supply weight_column to require positive matching weight in both arms
-    every week. Rows and weights are retained. Pass the same weights to the
-    estimator separately.
+    every week. Pass the retained weights to the estimator separately.
     """
+    panel = observed_weeks(panel, specification.outcome)
     support = weekly_support(panel, weight_column=weight_column)
     if support.empty or not support["both_arms"].all():
         raise ValueError("Inspect weekly_support for weeks without support in both arms")
