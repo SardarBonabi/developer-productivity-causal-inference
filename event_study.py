@@ -3,9 +3,9 @@ from dataclasses import replace
 
 import pandas as pd
 
-from access_design import access_design, observed_weeks
+from access_design import attach_study_calendar
 from causal_design import PoissonDiD
-from panel_support import weekly_support
+from panel_support import supported_outcome_weeks
 
 
 def event_study_design(
@@ -21,11 +21,10 @@ def event_study_design(
     Supply weight_column to require positive matching weight in both arms
     every week. Pass the retained weights to the estimator separately.
     """
-    panel = observed_weeks(panel, specification.outcome)
-    support = weekly_support(panel, weight_column=weight_column)
-    if support.empty or not support["both_arms"].all():
-        raise ValueError("Inspect weekly_support for weeks without support in both arms")
-    rows = access_design(panel).drop(columns=["italy_x_ban", "italy_x_restoration"])
+    observed = supported_outcome_weeks(
+        panel, specification.outcome, weight_column=weight_column
+    )
+    rows = attach_study_calendar(observed)
     italy = rows["country"].eq("Italy")
     terms = {}
     for week in sorted(rows["event_week"].unique()):

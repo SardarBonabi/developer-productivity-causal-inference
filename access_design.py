@@ -22,17 +22,24 @@ def matched_weeks(panel: pd.DataFrame) -> pd.DataFrame:
     return rows
 
 
+def attach_study_calendar(rows: pd.DataFrame) -> pd.DataFrame:
+    """Label validated matched weeks for either pooled or event-time terms."""
+    generated = {"phase", "event_week", "italy_x_ban", "italy_x_restoration"}
+    if generated.intersection(rows):
+        raise ValueError("Start with the panel before adding access terms")
+    labeled = rows.merge(study_calendar(), on="week", how="left", validate="many_to_one")
+    if labeled["event_week"].isna().any():
+        raise ValueError("Every matched week must belong to the study calendar")
+    return labeled
+
+
 def access_design(panel: pd.DataFrame) -> pd.DataFrame:
     """Build the two PoissonDiD interactions relative to pre-suspension weeks.
 
     The inputs describe country-level availability. Individual tool use is
     unobserved. Estimation and inference are outside the sample.
     """
-    rows = matched_weeks(panel)
-    generated = {"phase", "event_week", "italy_x_ban", "italy_x_restoration"}
-    if generated.intersection(rows):
-        raise ValueError("Start with the panel before adding access terms")
-    rows = rows.merge(study_calendar(), on="week", validate="many_to_one")
+    rows = attach_study_calendar(matched_weeks(panel))
     italy = rows["country"].eq("Italy")
     return rows.assign(
         italy_x_ban=(italy & rows["phase"].eq("suspended")).astype("int8"),

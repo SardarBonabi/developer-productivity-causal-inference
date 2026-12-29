@@ -2,7 +2,7 @@
 import pandas as pd
 from pandas.api.types import is_bool_dtype
 
-from access_design import matched_weeks
+from access_design import matched_weeks, observed_weeks
 from feature_validation import validate_feature_input
 from study_calendar import study_calendar
 
@@ -47,7 +47,39 @@ def weekly_support(
     mode both_arms requires positive weight on each side. This diagnostic
     cannot establish covariate balance or parallel trends.
     """
-    rows = matched_weeks(panel)
+    return _support_grid(matched_weeks(panel), segment, weight_column)
+
+
+def supported_outcome_weeks(
+    panel: pd.DataFrame, outcome: str, *, weight_column: str | None = None
+) -> pd.DataFrame:
+    """Require support in both arms before building event-time indicators.
+
+    Keep zero-weight rows in the returned panel. Only positive weights
+    contribute to support when a matching weight column is supplied.
+    """
+    rows = observed_weeks(panel, outcome)
+    if rows.empty:
+        raise ValueError("No observed outcomes remain. Check coverage before calling weekly_support.")
+
+    support = _support_grid(rows, None, weight_column)
+    if not support["both_arms"].all():
+        suffix = "_positive" if weight_column is not None else ""
+        gaps = []
+        for arm in ("italy", "comparison"):
+            missing = support.loc[support[arm + suffix].eq(0), "week"]
+            if not missing.empty:
+                dates = ", ".join(missing.dt.strftime("%Y-%m-%d"))
+                gaps.append(f"{arm} ({dates})")
+        detail = " and ".join(gaps)
+        raise ValueError(f"No support for {detail}. Inspect weekly_support for arm counts.")
+    return rows
+
+
+def _support_grid(
+    rows: pd.DataFrame, segment: str | None, weight_column: str | None
+) -> pd.DataFrame:
+    """Aggregate an already validated panel without re-parsing its weekly keys."""
     if segment is not None:
         if segment not in rows or rows[segment].isna().any():
             raise ValueError("Expected a segment assignment for every row")
